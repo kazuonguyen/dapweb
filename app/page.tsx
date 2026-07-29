@@ -14,6 +14,17 @@ const navItems: { id: Section; label: string; icon: string }[] = [
   { id: "method", label: "Method & limits", icon: "i" },
 ];
 
+const roleLabels: Record<string, string> = {
+  row_id: "Stable row identifier",
+  observed_target: "Locked observed target",
+  selected_prediction: "Selected model prediction",
+  baseline_prediction: "Prespecified baseline",
+  block_id: "Bootstrap unit",
+  full_prediction: "Full representation",
+  restricted_prediction: "Restricted representation",
+  event_label: "Event membership",
+};
+
 const projects = [
   { name: "Synthetic event benchmark", domain: "Benchmark study", claim: "Event recovery", status: "Completed", verdict: "Feature-specific reliance", date: "22 Jul 2026", warnings: 1 },
   { name: "PJM demand replication", domain: "Energy demand", claim: "Feature-specific", status: "Completed", verdict: "Feature-specific reliance", date: "18 Jul 2026", warnings: 0 },
@@ -142,7 +153,7 @@ function CreateAudit({ onComplete }: { onComplete: (result: AuditResult) => void
           <label className={`dropzone ${file ? "has-file" : ""}`}><input type="file" accept=".csv,text/csv" onChange={(event) => loadFile(event.target.files?.[0])} /><span className="drop-icon">⇧</span><strong>{file ?? "Drop a CSV here or browse"}</strong><small>{validation ? `${validation.headers.length} columns · ${validation.rows.length || "invalid"} paired rows` : "CSV only · target and predictions must share row_id"}</small></label>
           <div className="upload-tools"><button className="secondary" type="button" onClick={loadExample}>Use working example</button><a href="/sample-audit.csv" download>Download CSV template</a></div>
           {validation?.errors.map((error) => <div className="issue error-issue" key={error}><b>Blocking error</b><p>{error}</p></div>)}
-          {validation && !validation.errors.length && <div className="mapping"><div className="mapping-head"><strong>Detected mapping</strong><Status tone="pass">Schema valid</Status></div>{[["row_id","Stable row identifier"],["observed_target","Locked observed target"],["selected_prediction","Selected model prediction"],["baseline_prediction","Prespecified baseline"],["block_id","Bootstrap unit"],["full_prediction","Full representation"],["restricted_prediction","Restricted representation"],["event_label","Event membership"]].filter(([column]) => validation.headers.includes(column)).map(([column, role]) => <div className="map-row" key={column}><code>{column}</code><span>→</span><span>{role}</span><b>✓</b></div>)}</div>}
+          {validation && !validation.errors.length && <div className="mapping"><div className="mapping-head"><strong>Detected mapping</strong><Status tone="pass">Schema valid</Status></div>{Object.entries(validation.mappings).map(([role, source]) => <div className="map-row" key={role}><code>{source}</code><span>→</span><span>{roleLabels[role] ?? role}</span><b>✓</b></div>)}</div>}
         </div>}
         {step === 3 && <div className="form-section"><p className="section-kicker">Step 3 of 4</p><h2>Validation report</h2><div className="validation-hero"><div><b>{validation?.rows.length ?? 0}</b><span>Paired rows</span></div><div><b>{validation?.blockCount ?? 0}</b><span>Bootstrap blocks</span></div><div><b>{validation?.errors.length ?? 0}</b><span>Blocking errors</span></div><div><b>{validation?.warnings.length ?? 0}</b><span>Warnings</span></div></div>
           {validation && !validation.errors.length ? <div className="issue pass-issue"><b>✓ Schema and pairing checks passed</b><p>Required vectors share identical row IDs. Core values are finite and complete.</p></div> : <div className="issue error-issue"><b>Data is not ready</b><p>Return to Upload & map and provide a valid CSV.</p></div>}

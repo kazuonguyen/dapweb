@@ -15,6 +15,7 @@ export type AuditRow = {
 export type ValidationResult = {
   rows: AuditRow[];
   headers: string[];
+  mappings: Record<string, string>;
   errors: string[];
   warnings: string[];
   blockCount: number;
@@ -64,24 +65,40 @@ export type AuditConfig = {
 };
 
 const REQUIRED = ["row_id", "observed_target", "selected_prediction", "baseline_prediction", "block_id"];
+const ROLE_ALIASES: Record<string, string[]> = {
+  row_id: ["row_id", "date", "period"],
+  observed_target: ["observed_target", "observed_demand", "target"],
+  selected_prediction: ["selected_prediction", "calendar_forecast_prediction"],
+  baseline_prediction: ["baseline_prediction", "naive_train_mean_prediction"],
+  block_id: ["block_id", "date", "period"],
+  full_prediction: ["full_prediction", "calendar_forecast_prediction"],
+  restricted_prediction: ["restricted_prediction", "calendar_prediction"],
+  event_label: ["event_label"],
+};
 
 export function parseAndValidateCsv(text: string): ValidationResult {
   const matrix = parseCsv(text);
-  if (matrix.length < 2) return { rows: [], headers: matrix[0] ?? [], errors: ["CSV must contain a header and at least one data row."], warnings: [], blockCount: 0 };
+  if (matrix.length < 2) return { rows: [], headers: matrix[0] ?? [], mappings: {}, errors: ["CSV must contain a header and at least one data row."], warnings: [], blockCount: 0 };
   const headers = matrix[0].map((header) => header.trim().toLowerCase());
   const errors: string[] = [];
   const warnings: string[] = [];
-  const missing = REQUIRED.filter((name) => !headers.includes(name));
+  const mappings = Object.fromEntries(Object.entries(ROLE_ALIASES).flatMap(([role, aliases]) => {
+    const source = aliases.find((alias) => headers.includes(alias));
+    return source ? [[role, source]] : [];
+  }));
+  const missing = REQUIRED.filter((name) => !mappings[name]);
   if (missing.length) errors.push(`Missing required columns: ${missing.join(", ")}.`);
-  const hasFull = headers.includes("full_prediction");
-  const hasRestricted = headers.includes("restricted_prediction");
+  const hasFull = Boolean(mappings.full_prediction);
+  const hasRestricted = Boolean(mappings.restricted_prediction);
   if (hasFull !== hasRestricted) errors.push("Module B requires both full_prediction and restricted_prediction.");
   if (!hasFull && !hasRestricted) warnings.push("Module B columns are absent; the verdict cannot exceed overall predictive claim.");
-  const hasEvent = headers.includes("event_label");
+  const hasEvent = Boolean(mappings.event_label);
   if (!hasEvent) warnings.push("event_label is absent; Module E will not pass an event-recovery request.");
-  if (errors.length) return { rows: [], headers, errors, warnings, blockCount: 0 };
+  const aliasesUsed = Object.entries(mappings).filter(([role, source]) => role !== source);
+  if (aliasesUsed.length) warnings.push(`AUTO_MAPPED: ${aliasesUsed.map(([role, source]) => `${source} → ${role}`).join(", ")}.`);
+  if (errors.length) return { rows: [], headers, mappings, errors, warnings, blockCount: 0 };
 
-  const index = Object.fromEntries(headers.map((name, position) => [name, position]));
+  const index = Object.fromEntries(Object.entries(mappings).map(([role, source]) => [role, headers.indexOf(source)]));
   const ids = new Set<string>();
   const rows: AuditRow[] = [];
   matrix.slice(1).forEach((cells, rowIndex) => {
@@ -107,7 +124,7 @@ export function parseAndValidateCsv(text: string): ValidationResult {
   if (blockCount < 2) errors.push("At least 2 distinct bootstrap blocks are required.");
   else if (blockCount < 20) warnings.push(`LOW_BLOCK_COUNT: only ${blockCount} bootstrap blocks were found.`);
   if (rows.every((row) => row.observed === rows[0]?.observed)) warnings.push("Observed targets are constant; interpret error metrics cautiously.");
-  return { rows: errors.length ? [] : rows, headers, errors, warnings, blockCount };
+  return { rows: errors.length ? [] : rows, headers, mappings, errors, warnings, blockCount };
 }
 
 export function runAudit(rows: AuditRow[], input: AuditConfig, warnings: string[] = []): AuditResult {

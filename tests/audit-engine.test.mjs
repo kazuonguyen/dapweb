@@ -26,3 +26,20 @@ test("invalid core values are blocking", () => {
   assert.ok(validation.errors.some((error) => error.includes("selected_prediction")));
   assert.deepEqual(validation.rows, []);
 });
+
+test("PJM locked-prediction headers are mapped automatically", () => {
+  const csv = [
+    "date,observed_demand,naive_train_mean_prediction,calendar_prediction,calendar_forecast_prediction",
+    "2024-10-01,2054046,2343442,2091588,2070876",
+    "2024-10-02,1986141,2343442,2101957,2033339",
+    "2024-10-03,2016452,2343442,2121811,2036199",
+  ].join("\n");
+  const validation = parseAndValidateCsv(csv);
+  assert.deepEqual(validation.errors, []);
+  assert.equal(validation.rows.length, 3);
+  assert.equal(validation.blockCount, 3);
+  assert.equal(validation.mappings.row_id, "date");
+  assert.equal(validation.mappings.observed_target, "observed_demand");
+  assert.equal(validation.mappings.full_prediction, "calendar_forecast_prediction");
+  assert.equal(validation.mappings.restricted_prediction, "calendar_prediction");
+});
