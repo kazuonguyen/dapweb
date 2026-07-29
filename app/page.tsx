@@ -104,6 +104,7 @@ function Projects({ onOpen, onCreate }: { onOpen: () => void; onCreate: () => vo
 function CreateAudit({ onComplete }: { onComplete: (result: AuditResult) => void }) {
   const [step, setStep] = useState(1);
   const [file, setFile] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [claim, setClaim] = useState<RequestedClaim>("event");
   const [metric, setMetric] = useState<"rmse" | "mae">("rmse");
@@ -120,7 +121,18 @@ function CreateAudit({ onComplete }: { onComplete: (result: AuditResult) => void
   };
   const loadFile = async (selected?: File) => {
     if (!selected) return;
+    if (!selected.name.toLowerCase().endsWith(".csv")) {
+      setFile(selected.name);
+      setValidation({ rows: [], headers: [], mappings: {}, errors: ["Only .csv files are supported."], warnings: [], blockCount: 0 });
+      return;
+    }
     acceptCsv(selected.name, await selected.text());
+  };
+  const dropFile = (event: React.DragEvent<HTMLLabelElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setDragActive(false);
+    void loadFile(event.dataTransfer.files?.[0]);
   };
   const loadExample = async () => {
     const response = await fetch("/sample-audit.csv");
@@ -150,7 +162,7 @@ function CreateAudit({ onComplete }: { onComplete: (result: AuditResult) => void
           <fieldset><legend>Requested claim</legend>{claims.map((item) => <label className="radio-card" key={item.id}><input name="claim" type="radio" checked={claim === item.id} onChange={() => setClaim(item.id)} /><span><strong>{item.title}</strong><small>{item.note}</small></span></label>)}</fieldset>
         </div>}
         {step === 2 && <div className="form-section"><p className="section-kicker">Step 2 of 4</p><h2>Upload locked vectors</h2><p className="muted">Use one CSV with exact row IDs and precomputed prediction columns. Files are processed locally and are not uploaded to a server.</p>
-          <label className={`dropzone ${file ? "has-file" : ""}`}><input type="file" accept=".csv,text/csv" onChange={(event) => loadFile(event.target.files?.[0])} /><span className="drop-icon">⇧</span><strong>{file ?? "Drop a CSV here or browse"}</strong><small>{validation ? `${validation.headers.length} columns · ${validation.rows.length || "invalid"} paired rows` : "CSV only · target and predictions must share row_id"}</small></label>
+          <label className={`dropzone ${file ? "has-file" : ""} ${dragActive ? "drag-active" : ""}`} onDragEnter={(event) => { event.preventDefault(); setDragActive(true); }} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDragActive(true); }} onDragLeave={(event) => { event.preventDefault(); setDragActive(false); }} onDrop={dropFile}><input type="file" accept=".csv,text/csv" onChange={(event) => void loadFile(event.target.files?.[0])} /><span className="drop-icon">⇧</span><strong>{dragActive ? "Release to add this CSV" : file ?? "Drop a CSV here or browse"}</strong><small>{validation ? `${validation.headers.length} columns · ${validation.rows.length || "invalid"} paired rows` : "CSV only · target and predictions must share row_id"}</small></label>
           <div className="upload-tools"><button className="secondary" type="button" onClick={loadExample}>Use working example</button><a href="/sample-audit.csv" download>Download CSV template</a></div>
           {validation?.errors.map((error) => <div className="issue error-issue" key={error}><b>Blocking error</b><p>{error}</p></div>)}
           {validation && !validation.errors.length && <div className="mapping"><div className="mapping-head"><strong>Detected mapping</strong><Status tone="pass">Schema valid</Status></div>{Object.entries(validation.mappings).map(([role, source]) => <div className="map-row" key={role}><code>{source}</code><span>→</span><span>{roleLabels[role] ?? role}</span><b>✓</b></div>)}</div>}
